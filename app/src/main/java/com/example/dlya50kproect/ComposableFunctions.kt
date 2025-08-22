@@ -1,0 +1,265 @@
+package com.example.dlya50kproect
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Composable
+fun CryptoTrackerApp() {
+    val navController = rememberNavController()
+    val context = LocalContext.current
+    val authManager = remember { AuthManager(context) }
+    var isLoggedIn by remember { mutableStateOf(authManager.isLoggedIn()) }
+
+    NavHost(
+        navController = navController,
+        startDestination = if (isLoggedIn) "main_screen" else "auth_screen"
+    ) {
+        composable("auth_screen") {
+            AuthScreen(
+                onLoginSuccess = {
+                    isLoggedIn = true
+                    navController.navigate("main_screen") { popUpTo("auth_screen") { inclusive = true } }
+                }
+            )
+        }
+        composable("main_screen") {
+            MainScreenContent(
+                onLogout = {
+                    authManager.logout()
+                    isLoggedIn = false
+                    navController.navigate("auth_screen") { popUpTo("main_screen") { inclusive = true } }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+fun AuthScreen(
+    onLoginSuccess: () -> Unit,
+    authManager: AuthManager = AuthManager(LocalContext.current)
+) {
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var isLogin by remember { mutableStateOf(true) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var isLoading by remember { mutableStateOf(false) }
+    var passwordVisible by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    // АВТОЗАПОЛНЕНИЕ КЭША ПРИ ЗАПУСКЕ
+    LaunchedEffect(Unit) {
+        val cached = authManager.getCachedCredentials()
+        if (cached != null) {
+            username = cached.first
+            password = cached.second
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            if (isLogin) "Вход" else "Регистрация",
+            style = MaterialTheme.typography.headlineSmall
+        )
+
+        Spacer(modifier = Modifier.height(32.dp))
+
+        OutlinedTextField(
+            value = username,
+            onValueChange = { username = it },
+            label = { Text("Логин (только буквы и цифры)") },
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        OutlinedTextField(
+            value = password,
+            onValueChange = { password = it },
+            label = { Text("Пароль") },
+            modifier = Modifier.fillMaxWidth(),
+            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
+        ) {
+            TextButton(onClick = { passwordVisible = !passwordVisible }) {
+                Text(if (passwordVisible) "Скрыть пароль" else "Показать пароль")
+            }
+        }
+
+        errorMessage?.let {
+            Text(
+                it,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        Button(
+            onClick = {
+                if (username.isBlank() || password.isBlank()) {
+                    errorMessage = "Заполните все поля"
+                    return@Button
+                }
+
+                isLoading = true
+                errorMessage = null
+
+                scope.launch {
+                    val success = withContext(Dispatchers.IO) {
+                        if (isLogin) {
+                            authManager.login(username, password)
+                        } else {
+                            authManager.register(username, password)
+                        }
+                    }
+
+                    if (success) {
+                        // СОХРАНИТЬ КЭШ ДЛЯ АВТОЗАПОЛНЕНИЯ ✅
+                        authManager.saveCredentials(username, password)
+                        onLoginSuccess()
+                    } else {
+                        errorMessage = if (isLogin) {
+                            "Неверный логин или пароль"
+                        } else {
+                            "Пользователь уже существует или неверный формат логина"
+                        }
+                    }
+                    isLoading = false
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !isLoading
+        ) {
+            if (isLoading) {
+                CircularProgressIndicator(modifier = Modifier.size(20.dp))
+            } else {
+                Text(if (isLogin) "Войти" else "Зарегистрироваться")
+            }
+        }
+
+        TextButton(onClick = {
+            isLogin = !isLogin
+            errorMessage = null
+            // Очистить поля при переключении
+            username = ""
+            password = ""
+        }) {
+            Text(if (isLogin) "Нет аккаунта? Зарегистрируйтесь" else "Уже есть аккаунт? Войдите")
+        }
+    }
+}
+
+@Composable
+fun MainScreenContent(
+    onLogout: () -> Unit,
+    viewModel: CryptoViewModel = viewModel()
+) {
+    val cryptoData by viewModel.cryptoData.collectAsState()
+    val isLoading by viewModel.isLoading.collectAsState()
+    val errorMessage by viewModel.errorMessage.collectAsState()
+
+    LaunchedEffect(Unit) {
+        if (cryptoData.isEmpty()) {
+            viewModel.loadData()
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.End
+        ) {
+            Button(onClick = onLogout) {
+                Text("Выйти")
+            }
+        }
+
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text("Крипта Трекер", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 16.dp))
+
+            when {
+                isLoading -> CircularProgressIndicator()
+                !errorMessage.isNullOrEmpty() -> Text(errorMessage!!, color = MaterialTheme.colorScheme.error)
+                cryptoData.isNotEmpty() -> {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    ) {
+                        items(cryptoData) { crypto ->
+                            CryptoItem(crypto = crypto)
+                        }
+                    }
+                }
+                else -> Text("Нажмите 'Обновить курс' для загрузки данных")
+            }
+
+            Button(
+                onClick = { viewModel.loadData() },
+                enabled = !isLoading,
+                modifier = Modifier.padding(16.dp)
+            ) {
+                Text("Обновить курс")
+            }
+        }
+    }
+}
+
+@Composable
+fun CryptoItem(crypto: CryptoCurrency) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        elevation = CardDefaults.cardElevation(4.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(crypto.name, style = MaterialTheme.typography.bodyLarge)
+                Text("24h: ${crypto.change24h}", style = MaterialTheme.typography.bodySmall)
+            }
+            Text("$${crypto.price}", style = MaterialTheme.typography.bodyLarge)
+        }
+    }
+}
