@@ -1,5 +1,6 @@
 package com.example.dlya50kproect
 
+import android.app.Application
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -12,7 +13,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -185,39 +189,73 @@ fun MainScreenContent(
     onLogout: () -> Unit,
     viewModel: CryptoViewModel = viewModel()
 ) {
-    val cryptoData by viewModel.cryptoData.collectAsState()
+    val cryptoData by viewModel.cryptoFlow.collectAsState(initial = emptyList())
     val isLoading by viewModel.isLoading.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
 
     LaunchedEffect(Unit) {
+        // Загружаем данные только если в кэше пусто
         if (cryptoData.isEmpty()) {
             viewModel.loadData()
         }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
+        // Хедер с кнопкой выхода
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            horizontalArrangement = Arrangement.End
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            Text(
+                "Крипта Трекер",
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.weight(1f)
+            )
+
             Button(onClick = onLogout) {
                 Text("Выйти")
             }
         }
 
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text("Крипта Трекер", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 16.dp))
+        // Основной контент
+        when {
+            isLoading -> {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator()
+                }
+            }
 
-            when {
-                isLoading -> CircularProgressIndicator()
-                !errorMessage.isNullOrEmpty() -> Text(errorMessage!!, color = MaterialTheme.colorScheme.error)
-                cryptoData.isNotEmpty() -> {
+            !errorMessage.isNullOrEmpty() -> {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            errorMessage!!,
+                            color = MaterialTheme.colorScheme.error,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(16.dp)
+                        )
+                        Button(
+                            onClick = { viewModel.loadData() },
+                            modifier = Modifier.padding(top = 16.dp)
+                        ) {
+                            Text("Попробовать снова")
+                        }
+                    }
+                }
+            }
+
+            cryptoData.isNotEmpty() -> {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // Список криптовалют
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -227,21 +265,51 @@ fun MainScreenContent(
                             CryptoItem(crypto = crypto)
                         }
                     }
+
+                    // Кнопка обновления
+                    Button(
+                        onClick = { viewModel.loadData() },
+                        enabled = !isLoading,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp)
+                    ) {
+                        if (isLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Обновление...")
+                        } else {
+                            Text("Обновить курс")
+                        }
+                    }
                 }
-                else -> Text("Нажмите 'Обновить курс' для загрузки данных")
             }
 
-            Button(
-                onClick = { viewModel.loadData() },
-                enabled = !isLoading,
-                modifier = Modifier.padding(16.dp)
-            ) {
-                Text("Обновить курс")
+            else -> {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            "Данные не загружены",
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
+                        Button(
+                            onClick = { viewModel.loadData() },
+                            enabled = !isLoading
+                        ) {
+                            Text("Загрузить данные")
+                        }
+                    }
+                }
             }
         }
     }
 }
-
 @Composable
 fun CryptoItem(crypto: CryptoCurrency) {
     Card(

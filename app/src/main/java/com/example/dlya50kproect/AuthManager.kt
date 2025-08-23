@@ -4,7 +4,7 @@ import android.content.Context
 
 
 class AuthManager(context: Context) {
-//    private val masterKey = MasterKey.Builder(context)
+    //    private val masterKey = MasterKey.Builder(context)
 //        .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
 //        .build()
 //
@@ -15,7 +15,7 @@ class AuthManager(context: Context) {
 //        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
 //        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
 //    )
-private val sharedPref = context.getSharedPreferences("auth", Context.MODE_PRIVATE)
+    private val sharedPref = context.getSharedPreferences("auth", Context.MODE_PRIVATE)
 
     fun register(username: String, password: String): Boolean {
         if (!username.matches(Regex("^[a-zA-Z0-9]+\$"))) return false
