@@ -3,10 +3,11 @@ package com.example.dlya50kproect
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.asLiveData
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.collect
 
 class CryptoViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = CryptoRepository(application.applicationContext)
@@ -20,8 +21,15 @@ class CryptoViewModel(application: Application) : AndroidViewModel(application) 
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage
 
+    private val _favorites = MutableStateFlow<Set<String>>(emptySet())
+    val favorites: StateFlow<Set<String>> = _favorites
+
     // Flow из базы данных для автоматического обновления UI
     val cryptoFlow = repository.getCryptoFlow()
+
+    init {
+        loadFavorites()
+    }
 
     fun loadData() {
         viewModelScope.launch {
@@ -31,6 +39,11 @@ class CryptoViewModel(application: Application) : AndroidViewModel(application) 
                 // Загружаем данные и сохраняем в базу
                 val data = repository.loadAndCacheCryptoData()
                 _cryptoData.value = data
+
+                // Записываем историю цен для всех загруженных крипт
+                data.forEach { crypto ->
+                    repository.recordPriceHistory(crypto.name, crypto.price)
+                }
             } catch (e: Exception) {
                 _errorMessage.value = "Ошибка загрузки: ${e.message}"
             } finally {
@@ -39,10 +52,62 @@ class CryptoViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun toggleFavorite(cryptoId: String, isFavorite: Boolean) {
+        viewModelScope.launch {
+            try {
+                repository.toggleFavorite(cryptoId, isFavorite)
+                // Обновляем локальное состояние
+                val currentFavorites = _favorites.value.toMutableSet()
+                if (isFavorite) {
+                    currentFavorites.add(cryptoId)
+                } else {
+                    currentFavorites.remove(cryptoId)
+                }
+                _favorites.value = currentFavorites
+
+                // Если добавляем в избранное - записываем текущую цену в историю
+                if (isFavorite) {
+                    val crypto = _cryptoData.value.find { it.name == cryptoId }
+                    crypto?.let {
+                        repository.recordPriceHistory(cryptoId, it.price)
+                    }
+                }
+            } catch (e: Exception) {
+                _errorMessage.value = "Ошибка при изменении избранного: ${e.message}"
+            }
+        }
+    }
+
+    fun getPriceHistory(cryptoId: String) = repository.getPriceHistory(cryptoId)
+
     fun clearCache() {
         viewModelScope.launch {
             repository.clearCache()
             _cryptoData.value = emptyList()
+            _favorites.value = emptySet()
+        }
+    }
+
+    private fun loadFavorites() {
+        viewModelScope.launch {
+            try {
+                repository.getFavorites().collect { favoritesList ->
+                    _favorites.value = favoritesList.map { it.cryptoId }.toSet()
+                }
+            } catch (e: Exception) {
+                _errorMessage.value = "Ошибка загрузки избранного: ${e.message}"
+            }
+        }
+    }
+
+    fun cleanupOldHistoryRecords(daysToKeep: Int = 30) {
+        viewModelScope.launch {
+            try {
+                val oldestTimestamp = System.currentTimeMillis() - (daysToKeep * 24 * 60 * 60 * 1000L)
+                repository.cleanupOldHistoryRecords(oldestTimestamp)
+            } catch (e: Exception) {
+                _errorMessage.value = "Ошибка очистки истории: ${e.message}"
+            }
         }
     }
 }

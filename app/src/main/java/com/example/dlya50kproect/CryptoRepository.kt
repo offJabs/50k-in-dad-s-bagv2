@@ -8,6 +8,8 @@ import kotlinx.coroutines.withContext
 
 class CryptoRepository(context: Context) {
     private val cryptoDao = AppDatabase.getDatabase(context).cryptoDao()
+    private val favoritesDao = AppDatabase.getDatabase(context).favoritesDao()
+    private val priceHistoryDao = AppDatabase.getDatabase(context).priceHistoryDao()
 
     // Для получения данных с Flow (автообновление)
     fun getCryptoFlow(): Flow<List<CryptoCurrency>> {
@@ -49,9 +51,37 @@ class CryptoRepository(context: Context) {
         }
     }
 
+    // НОВЫЕ МЕТОДЫ ДЛЯ ИЗБРАННОГО И ИСТОРИИ:
+
+    suspend fun toggleFavorite(cryptoId: String, isFavorite: Boolean) {
+        if (isFavorite) {
+            favoritesDao.addToFavorites(FavoriteEntity(cryptoId))
+        } else {
+            favoritesDao.removeFromFavorites(cryptoId)
+        }
+    }
+
+    fun getFavorites(): Flow<List<FavoriteEntity>> {
+        return favoritesDao.getFavorites()
+    }
+
+    suspend fun recordPriceHistory(cryptoId: String, price: String) {
+        priceHistoryDao.insertPriceRecord(PriceHistoryEntity(cryptoId = cryptoId, price = price))
+    }
+
+    fun getPriceHistory(cryptoId: String): Flow<List<PriceHistoryEntity>> {
+        return priceHistoryDao.getPriceHistory(cryptoId)
+    }
+
+    suspend fun cleanupOldHistoryRecords(oldestTimestamp: Long) {
+        priceHistoryDao.cleanupOldRecords(oldestTimestamp)
+    }
+
     // Для очистки кэша
     suspend fun clearCache() = withContext(Dispatchers.IO) {
         cryptoDao.clearAll()
+        favoritesDao.clearAll() // Добавляем очистку избранного
+        priceHistoryDao.clearAll() // Добавляем очистку истории
     }
 }
 

@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -15,8 +18,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -262,7 +263,7 @@ fun MainScreenContent(
                             .weight(1f)
                     ) {
                         items(cryptoData) { crypto ->
-                            CryptoItem(crypto = crypto)
+                            CryptoItem(crypto = crypto, viewModel = viewModel)
                         }
                     }
 
@@ -310,8 +311,13 @@ fun MainScreenContent(
         }
     }
 }
+
 @Composable
-fun CryptoItem(crypto: CryptoCurrency) {
+fun CryptoItem(crypto: CryptoCurrency, viewModel: CryptoViewModel) {
+    // Подписываемся на состояние избранного для этой крипты
+    val isFavorite by viewModel.favorites.collectAsState()
+    val currentIsFavorite = isFavorite.contains(crypto.name)
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -328,6 +334,19 @@ fun CryptoItem(crypto: CryptoCurrency) {
                 Text("24h: ${crypto.change24h}", style = MaterialTheme.typography.bodySmall)
             }
             Text("$${crypto.price}", style = MaterialTheme.typography.bodyLarge)
+
+            // Кнопка избранного
+            IconButton(
+                onClick = {
+                    viewModel.toggleFavorite(crypto.name, !currentIsFavorite)
+                }
+            ) {
+                Icon(
+                    imageVector = if (currentIsFavorite) Icons.Filled.Favorite else Icons.Outlined.Favorite,
+                    contentDescription = "Add to favorites",
+                    tint = if (currentIsFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                )
+            }
         }
     }
 }

@@ -9,5 +9,6 @@ data class CryptoEntity(
     val name: String,
     val price: String,
     val change24h: String,
-    val timestamp: Long = System.currentTimeMillis()
+    val timestamp: Long = System.currentTimeMillis(),
+    val isFavorite: Boolean = false // Новое поле!
 )

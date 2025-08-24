@@ -5,9 +5,19 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import android.content.Context
 
-@Database(entities = [CryptoEntity::class], version = 1, exportSchema = false)
+@Database(
+    entities = [
+        CryptoEntity::class,
+        FavoriteEntity::class, // Добавляем избранное
+        PriceHistoryEntity::class // Добавляем историю цен
+    ],
+    version = 2, // Увеличиваем версию!
+    exportSchema = false
+)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun cryptoDao(): CryptoDao
+    abstract fun favoritesDao(): FavoritesDao // Новый Dao!
+    abstract fun priceHistoryDao(): PriceHistoryDao// Новый Dao!
 
     companion object {
         @Volatile
