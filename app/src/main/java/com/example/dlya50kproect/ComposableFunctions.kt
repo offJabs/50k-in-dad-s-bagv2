@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material3.*
@@ -51,7 +52,15 @@ fun CryptoTrackerApp() {
                     authManager.logout()
                     isLoggedIn = false
                     navController.navigate("auth_screen") { popUpTo("main_screen") { inclusive = true } }
+                },
+                onOpenFavorites = {
+                    navController.navigate("favorites_screen")
                 }
+            )
+        }
+        composable("favorites_screen") {
+            FavoritesScreen(
+                onBack = { navController.popBackStack() }
             )
         }
     }
@@ -188,6 +197,7 @@ fun AuthScreen(
 @Composable
 fun MainScreenContent(
     onLogout: () -> Unit,
+    onOpenFavorites: () -> Unit,
     viewModel: CryptoViewModel = viewModel()
 ) {
     val cryptoData by viewModel.cryptoFlow.collectAsState(initial = emptyList())
@@ -195,14 +205,13 @@ fun MainScreenContent(
     val errorMessage by viewModel.errorMessage.collectAsState()
 
     LaunchedEffect(Unit) {
-        // Загружаем данные только если в кэше пусто
         if (cryptoData.isEmpty()) {
             viewModel.loadData()
         }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // Хедер с кнопкой выхода
+        // Хедер с кнопками
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -216,8 +225,19 @@ fun MainScreenContent(
                 modifier = Modifier.weight(1f)
             )
 
-            Button(onClick = onLogout) {
-                Text("Выйти")
+            Row {
+                // Кнопка избранного
+                IconButton(onClick = onOpenFavorites) {
+                    Icon(
+                        imageVector = Icons.Filled.Favorite,
+                        contentDescription = "Избранное",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                Button(onClick = onLogout) {
+                    Text("Выйти")
+                }
             }
         }
 
@@ -311,10 +331,59 @@ fun MainScreenContent(
         }
     }
 }
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FavoritesScreen(
+    onBack: () -> Unit,
+    viewModel: CryptoViewModel = viewModel()
+) {
+    val cryptoData by viewModel.cryptoFlow.collectAsState(initial = emptyList())
+    val favoritesState by viewModel.favorites.collectAsState()
+
+    // Фильтруем по состоянию избранного
+    val favorites = cryptoData.filter { crypto ->
+        favoritesState.contains(crypto.name)
+    }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Избранное") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.Filled.ArrowBack,
+                            contentDescription = "Назад"
+                        )
+                    }
+                }
+            )
+        }
+    ) { paddingValues ->
+        if (favorites.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Нет избранных криптовалют")
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues)
+            ) {
+                items(favorites) { crypto ->
+                    CryptoItem(crypto = crypto, viewModel = viewModel)
+                }
+            }
+        }
+    }
+}
 
 @Composable
 fun CryptoItem(crypto: CryptoCurrency, viewModel: CryptoViewModel) {
-    // Подписываемся на состояние избранного для этой крипты
     val isFavorite by viewModel.favorites.collectAsState()
     val currentIsFavorite = isFavorite.contains(crypto.name)
 
@@ -329,13 +398,17 @@ fun CryptoItem(crypto: CryptoCurrency, viewModel: CryptoViewModel) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(crypto.name, style = MaterialTheme.typography.bodyLarge)
                 Text("24h: ${crypto.change24h}", style = MaterialTheme.typography.bodySmall)
             }
-            Text("$${crypto.price}", style = MaterialTheme.typography.bodyLarge)
 
-            // Кнопка избранного
+            Text(
+                "$${crypto.price}",
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.padding(horizontal = 8.dp)
+            )
+
             IconButton(
                 onClick = {
                     viewModel.toggleFavorite(crypto.name, !currentIsFavorite)

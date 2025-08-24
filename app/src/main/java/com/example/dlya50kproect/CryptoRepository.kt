@@ -90,6 +90,7 @@ private fun CryptoEntity.toCryptoCurrency(): CryptoCurrency {
     return CryptoCurrency(
         name = this.name,
         price = this.price,
-        change24h = this.change24h
+        change24h = this.change24h,
+                isFavorite = false
     )
 }

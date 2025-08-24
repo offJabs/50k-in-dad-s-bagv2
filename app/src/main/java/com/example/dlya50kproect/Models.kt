@@ -15,5 +15,6 @@ data class CryptoData(
 data class CryptoCurrency(
     val name: String,
     val price: String,
-    val change24h: String
+    val change24h: String,
+    val isFavorite: Boolean = false
 )
