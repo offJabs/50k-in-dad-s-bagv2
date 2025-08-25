@@ -10,6 +10,7 @@ class CryptoRepository(context: Context) {
     private val cryptoDao = AppDatabase.getDatabase(context).cryptoDao()
     private val favoritesDao = AppDatabase.getDatabase(context).favoritesDao()
     private val priceHistoryDao = AppDatabase.getDatabase(context).priceHistoryDao()
+    private val openHistoryDao = AppDatabase.getDatabase(context).openHistoryDao()
 
     // Для получения данных с Flow (автообновление)
     fun getCryptoFlow(): Flow<List<CryptoCurrency>> {
@@ -51,8 +52,7 @@ class CryptoRepository(context: Context) {
         }
     }
 
-    // НОВЫЕ МЕТОДЫ ДЛЯ ИЗБРАННОГО И ИСТОРИИ:
-
+    // МЕТОДЫ ДЛЯ ИЗБРАННОГО
     suspend fun toggleFavorite(cryptoId: String, isFavorite: Boolean) {
         if (isFavorite) {
             favoritesDao.addToFavorites(FavoriteEntity(cryptoId))
@@ -65,23 +65,35 @@ class CryptoRepository(context: Context) {
         return favoritesDao.getFavorites()
     }
 
+    // МЕТОДЫ ДЛЯ ИСТОРИИ ЦЕН
     suspend fun recordPriceHistory(cryptoId: String, price: String) {
-        priceHistoryDao.insertPriceRecord(PriceHistoryEntity(cryptoId = cryptoId, price = price))
+        priceHistoryDao.insert(PriceHistoryEntity(cryptoId = cryptoId, price = price))
     }
 
     fun getPriceHistory(cryptoId: String): Flow<List<PriceHistoryEntity>> {
         return priceHistoryDao.getPriceHistory(cryptoId)
     }
 
-    suspend fun cleanupOldHistoryRecords(oldestTimestamp: Long) {
-        priceHistoryDao.cleanupOldRecords(oldestTimestamp)
+    // МЕТОДЫ ДЛЯ ИСТОРИИ ОТКРЫТИЙ
+    suspend fun recordOpenHistory(cryptoId: String) {
+        openHistoryDao.insert(OpenHistoryEntity(cryptoId = cryptoId))
     }
 
-    // Для очистки кэша
+    fun getOpenHistory(cryptoId: String): Flow<List<OpenHistoryEntity>> {
+        return openHistoryDao.getOpenHistory(cryptoId)
+    }
+
+    // ОЧИСТКА КЭША
     suspend fun clearCache() = withContext(Dispatchers.IO) {
         cryptoDao.clearAll()
-        favoritesDao.clearAll() // Добавляем очистку избранного
-        priceHistoryDao.clearAll() // Добавляем очистку истории
+        favoritesDao.clearAll()
+        priceHistoryDao.clearAll()
+        openHistoryDao.clearAll()
+    }
+
+    suspend fun cleanupOldHistoryRecords(oldestTimestamp: Long) {
+        priceHistoryDao.cleanupOldRecords(oldestTimestamp)
+        openHistoryDao.cleanupOldRecords(oldestTimestamp)
     }
 }
 
@@ -90,7 +102,6 @@ private fun CryptoEntity.toCryptoCurrency(): CryptoCurrency {
     return CryptoCurrency(
         name = this.name,
         price = this.price,
-        change24h = this.change24h,
-                isFavorite = false
+        change24h = this.change24h
     )
 }

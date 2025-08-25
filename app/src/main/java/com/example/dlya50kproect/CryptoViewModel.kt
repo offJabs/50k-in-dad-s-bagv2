@@ -3,10 +3,10 @@ package com.example.dlya50kproect
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.collect
 
 class CryptoViewModel(application: Application) : AndroidViewModel(application) {
@@ -29,6 +29,34 @@ class CryptoViewModel(application: Application) : AndroidViewModel(application) 
 
     init {
         loadFavorites()
+        startPeriodicPriceUpdates()
+    }
+
+    private fun startPeriodicPriceUpdates() {
+        viewModelScope.launch {
+            // Ждем первую загрузку данных
+            while (cryptoData.value.isEmpty()) {
+                delay(1000L)
+            }
+
+            // Теперь запускаем периодическое обновление
+            while (true) {
+                delay(3 * 60 * 1000L) // 3 минуты = 3 * 60 * 1000 миллисекунд
+                if (cryptoData.value.isNotEmpty()) {
+                    // Записываем историю КАЖДЫЕ 3 минуты независимо от изменения цены
+                    cryptoData.value.forEach { crypto ->
+                        repository.recordPriceHistory(crypto.name, crypto.price)
+                    }
+                    println("📊 История цен записана: ${java.util.Date()}")
+                }
+            }
+        }
+    }
+
+    fun recordOpenHistory(cryptoId: String) {
+        viewModelScope.launch {
+            repository.recordOpenHistory(cryptoId)
+        }
     }
 
     fun loadData() {
@@ -36,14 +64,9 @@ class CryptoViewModel(application: Application) : AndroidViewModel(application) 
             _isLoading.value = true
             _errorMessage.value = null
             try {
-                // Загружаем данные и сохраняем в базу
+                // ТОЛЬКО загружаем данные, НЕ записываем историю здесь!
                 val data = repository.loadAndCacheCryptoData()
                 _cryptoData.value = data
-
-                // Записываем историю цен для всех загруженных крипт
-                data.forEach { crypto ->
-                    repository.recordPriceHistory(crypto.name, crypto.price)
-                }
             } catch (e: Exception) {
                 _errorMessage.value = "Ошибка загрузки: ${e.message}"
             } finally {
@@ -79,6 +102,8 @@ class CryptoViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun getPriceHistory(cryptoId: String) = repository.getPriceHistory(cryptoId)
+
+    fun getOpenHistory(cryptoId: String) = repository.getOpenHistory(cryptoId)
 
     fun clearCache() {
         viewModelScope.launch {

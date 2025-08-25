@@ -21,4 +21,5 @@ interface FavoritesDao {
 
     @Query("DELETE FROM favorites")
     suspend fun clearAll()
+
 }

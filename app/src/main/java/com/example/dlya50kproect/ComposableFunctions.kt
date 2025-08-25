@@ -1,6 +1,7 @@
 package com.example.dlya50kproect
 
 import android.app.Application
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -26,7 +27,10 @@ import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.*
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CryptoTrackerApp() {
     val navController = rememberNavController()
@@ -55,11 +59,24 @@ fun CryptoTrackerApp() {
                 },
                 onOpenFavorites = {
                     navController.navigate("favorites_screen")
+                },
+                onOpenHistory = { cryptoId ->
+                    navController.navigate("history_screen/$cryptoId")
                 }
             )
         }
         composable("favorites_screen") {
             FavoritesScreen(
+                onBack = { navController.popBackStack() },
+                onOpenHistory = { cryptoId ->
+                    navController.navigate("history_screen/$cryptoId")
+                }
+            )
+        }
+        composable("history_screen/{cryptoId}") { backStackEntry ->
+            val cryptoId = backStackEntry.arguments?.getString("cryptoId") ?: ""
+            HistoryScreen(
+                cryptoId = cryptoId,
                 onBack = { navController.popBackStack() }
             )
         }
@@ -79,7 +96,6 @@ fun AuthScreen(
     var passwordVisible by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    // АВТОЗАПОЛНЕНИЕ КЭША ПРИ ЗАПУСКЕ
     LaunchedEffect(Unit) {
         val cached = authManager.getCachedCredentials()
         if (cached != null) {
@@ -159,7 +175,6 @@ fun AuthScreen(
                     }
 
                     if (success) {
-                        // СОХРАНИТЬ КЭШ ДЛЯ АВТОЗАПОЛНЕНИЯ ✅
                         authManager.saveCredentials(username, password)
                         onLoginSuccess()
                     } else {
@@ -185,7 +200,6 @@ fun AuthScreen(
         TextButton(onClick = {
             isLogin = !isLogin
             errorMessage = null
-            // Очистить поля при переключении
             username = ""
             password = ""
         }) {
@@ -198,6 +212,7 @@ fun AuthScreen(
 fun MainScreenContent(
     onLogout: () -> Unit,
     onOpenFavorites: () -> Unit,
+    onOpenHistory: (String) -> Unit,
     viewModel: CryptoViewModel = viewModel()
 ) {
     val cryptoData by viewModel.cryptoFlow.collectAsState(initial = emptyList())
@@ -211,7 +226,6 @@ fun MainScreenContent(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // Хедер с кнопками
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -226,7 +240,6 @@ fun MainScreenContent(
             )
 
             Row {
-                // Кнопка избранного
                 IconButton(onClick = onOpenFavorites) {
                     Icon(
                         imageVector = Icons.Filled.Favorite,
@@ -241,7 +254,6 @@ fun MainScreenContent(
             }
         }
 
-        // Основной контент
         when {
             isLoading -> {
                 Box(
@@ -276,18 +288,20 @@ fun MainScreenContent(
 
             cryptoData.isNotEmpty() -> {
                 Column(modifier = Modifier.fillMaxSize()) {
-                    // Список криптовалют
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
                     ) {
                         items(cryptoData) { crypto ->
-                            CryptoItem(crypto = crypto, viewModel = viewModel)
+                            CryptoItem(
+                                crypto = crypto,
+                                viewModel = viewModel,
+                                onOpenHistory = { onOpenHistory(crypto.name) }
+                            )
                         }
                     }
 
-                    // Кнопка обновления
                     Button(
                         onClick = { viewModel.loadData() },
                         enabled = !isLoading,
@@ -331,29 +345,28 @@ fun MainScreenContent(
         }
     }
 }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FavoritesScreen(
     onBack: () -> Unit,
+    onOpenHistory: (String) -> Unit,
     viewModel: CryptoViewModel = viewModel()
 ) {
     val cryptoData by viewModel.cryptoFlow.collectAsState(initial = emptyList())
     val favoritesState by viewModel.favorites.collectAsState()
 
-    // Фильтруем по состоянию избранного
     val favorites = cryptoData.filter { crypto ->
         favoritesState.contains(crypto.name)
     }
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Избранное") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.Filled.ArrowBack,
-                            contentDescription = "Назад"
-                        )
+                        Icon(Icons.Filled.ArrowBack, "Назад")
                     }
                 }
             )
@@ -375,22 +388,82 @@ fun FavoritesScreen(
                     .padding(paddingValues)
             ) {
                 items(favorites) { crypto ->
-                    CryptoItem(crypto = crypto, viewModel = viewModel)
+                    CryptoItem(
+                        crypto = crypto,
+                        viewModel = viewModel,
+                        onOpenHistory = { onOpenHistory(crypto.name) }
+                    )
                 }
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CryptoItem(crypto: CryptoCurrency, viewModel: CryptoViewModel) {
+fun HistoryScreen(
+    cryptoId: String,
+    onBack: () -> Unit,
+    viewModel: CryptoViewModel = viewModel()
+) {
+    val priceHistory by viewModel.getPriceHistory(cryptoId).collectAsState(initial = emptyList())
+    val openHistory by viewModel.getOpenHistory(cryptoId).collectAsState(initial = emptyList())
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("История: $cryptoId") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Filled.ArrowBack, "Назад")
+                    }
+                }
+            )
+        }
+    ) { paddingValues ->
+        LazyColumn(modifier = Modifier.padding(paddingValues)) {
+            item {
+                Text("История цен:", style = MaterialTheme.typography.headlineSmall)
+            }
+            items(priceHistory) { record ->
+                HistoryItem(
+                    type = "Цена",
+                    value = "${record.price} USD",
+                    timestamp = record.timestamp
+                )
+            }
+
+            item {
+                Text("История открытий:", style = MaterialTheme.typography.headlineSmall)
+            }
+            items(openHistory) { record ->
+                HistoryItem(
+                    type = "Открытие",
+                    value = "Просмотр",
+                    timestamp = record.timestamp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun CryptoItem(
+    crypto: CryptoCurrency,
+    viewModel: CryptoViewModel,
+    onOpenHistory: () -> Unit
+) {
     val isFavorite by viewModel.favorites.collectAsState()
     val currentIsFavorite = isFavorite.contains(crypto.name)
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .clickable {
+                viewModel.recordOpenHistory(crypto.name)
+                onOpenHistory()
+            },
         elevation = CardDefaults.cardElevation(4.dp)
     ) {
         Row(
@@ -419,6 +492,30 @@ fun CryptoItem(crypto: CryptoCurrency, viewModel: CryptoViewModel) {
                     contentDescription = "Add to favorites",
                     tint = if (currentIsFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                 )
+            }
+        }
+    }
+}
+
+@Composable
+fun HistoryItem(type: String, value: String, timestamp: Long) {
+    val date = remember(timestamp) {
+        SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).format(Date(timestamp))
+    }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(8.dp),
+        elevation = CardDefaults.cardElevation(2.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("$type: $value", style = MaterialTheme.typography.bodyLarge)
+                Text(date, style = MaterialTheme.typography.bodySmall)
             }
         }
     }

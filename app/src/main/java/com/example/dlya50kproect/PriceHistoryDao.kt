@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface PriceHistoryDao {
     @Insert
-    suspend fun insertPriceRecord(record: PriceHistoryEntity)
+    suspend fun insert(priceHistory: PriceHistoryEntity)
 
     @Query("SELECT * FROM price_history WHERE cryptoId = :cryptoId ORDER BY timestamp DESC")
     fun getPriceHistory(cryptoId: String): Flow<List<PriceHistoryEntity>>
@@ -16,6 +16,6 @@ interface PriceHistoryDao {
     @Query("DELETE FROM price_history WHERE timestamp < :oldestTimestamp")
     suspend fun cleanupOldRecords(oldestTimestamp: Long)
 
-    @Query("DELETE FROM favorites")
+    @Query("DELETE FROM price_history")
     suspend fun clearAll()
 }
